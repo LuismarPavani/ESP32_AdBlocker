@@ -4,7 +4,7 @@
 
 #include "appGlobals.h"
 
-#define MAX_HANDLERS 14
+#define MAX_HANDLERS 16
 
 char inFileName[IN_FILE_NAME_LEN];
 // room for key + a percent-encoded value (each ':' '/' becomes 3 chars); 96 bytes
@@ -428,15 +428,69 @@ static esp_err_t espInfoHandler(httpd_req_t *req) {
     "\"heap\":%u,\"heapMin\":%u,\"heapTot\":%u,\"psram\":%u,\"psramMin\":%u,\"psramTot\":%u,"
     "\"flash\":%u,\"sketch\":%u,\"fsUsed\":%u,\"fsTot\":%u,"
     "\"ssid\":\"%s\",\"rssi\":%d,\"canal\":%d,\"ip\":\"%s\",\"gw\":\"%s\",\"mac\":\"%s\","
-    "\"uptime\":%llu,\"reset\":\"%s\"}",
+    "\"uptime\":%llu,\"reset\":\"%s\",\"rein\":%s}",
     ESP.getChipModel(), (unsigned)ESP.getChipRevision(), (unsigned)ESP.getChipCores(), (unsigned)ESP.getCpuFreqMHz(), temp, ESP_ARDUINO_VERSION_STR,
     (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(), (unsigned)ESP.getHeapSize(), (unsigned)ESP.getFreePsram(), (unsigned)ESP.getMinFreePsram(), (unsigned)ESP.getPsramSize(),
     (unsigned)ESP.getFlashChipSize(), (unsigned)ESP.getSketchSize(), (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes(),
     ssid, (int)WiFi.RSSI(), (int)WiFi.channel(), WiFi.localIP().toString().c_str(), WiFi.gatewayIP().toString().c_str(), WiFi.macAddress().c_str(),
-    (unsigned long long)(esp_timer_get_time() / 1000000), why);
+    (unsigned long long)(esp_timer_get_time() / 1000000), why, statsReinicios().c_str());
   httpd_resp_set_type(req, "application/json");
   httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   return httpd_resp_sendstr(req, out);
+}
+
+#define BKP_MARCA "#ADBKUP1\n"
+#define BKP_SEP "\n#--DOMINIOS--\n"
+
+// backup = configs (senhas ja vao como asteriscos) + dominios personalizados
+static esp_err_t backupHandler(httpd_req_t *req) {
+  if (!checkAuth(req)) return ESP_OK;
+  String out = BKP_MARCA;
+  File f = STORAGE.open(CONFIG_FILE_PATH, FILE_READ);
+  if (f) { out += f.readString(); f.close(); }
+  out += BKP_SEP;
+  if (STORAGE.exists(CUSTOM_FILE_PATH)) {
+    f = STORAGE.open(CUSTOM_FILE_PATH, FILE_READ);
+    if (f) { out += f.readString(); f.close(); }
+  }
+  httpd_resp_set_type(req, "text/plain");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  return httpd_resp_sendstr(req, out.c_str());
+}
+
+static bool gravaArquivo(const char* caminho, const char* dados, size_t n) {
+  File f = STORAGE.open(caminho, FILE_WRITE);
+  if (!f) return false;
+  bool ok = f.write((const uint8_t*)dados, n) == n;
+  f.close();
+  return ok;
+}
+
+static esp_err_t restoreHandler(httpd_req_t *req) {
+  if (!checkAuth(req)) return ESP_OK;
+  size_t len = req->content_len, lido = 0;
+  char* buf = (len && len <= 65536) ? (char*)ps_malloc(len + 1) : NULL;
+  while (buf && lido < len) {
+    int r = httpd_req_recv(req, buf + lido, len - lido);
+    if (r <= 0) break;
+    lido += r;
+  }
+  bool ok = false;
+  if (buf && lido == len) {
+    buf[len] = 0;
+    char* cfg = buf + strlen(BKP_MARCA);
+    char* sep = strstr(buf, BKP_SEP);
+    if (!strncmp(buf, BKP_MARCA, strlen(BKP_MARCA)) && sep && sep > cfg && strstr(cfg, "wifiPower~")) {
+      char* dom = sep + strlen(BKP_SEP);
+      ok = gravaArquivo(CONFIG_FILE_PATH, cfg, sep - cfg) && gravaArquivo(CUSTOM_FILE_PATH, dom, strlen(dom));
+    }
+  }
+  free(buf);
+  if (!ok) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Arquivo de backup invalido");
+  httpd_resp_sendstr(req, "OK");
+  delay(1000);
+  ESP.restart(); // direto, para as configs em RAM nao sobrescreverem as restauradas
+  return ESP_OK;
 }
 
 static esp_err_t statsHandler(httpd_req_t *req) {
@@ -936,6 +990,8 @@ bool startWebServer() {
   httpd_uri_t statusUri = {.uri = "/status", .method = HTTP_GET, .handler = statusHandler, .user_ctx = NULL};
   httpd_uri_t espInfoUri = {.uri = "/espinfo", .method = HTTP_GET, .handler = espInfoHandler, .user_ctx = NULL};
   httpd_uri_t statsUri = {.uri = "/stats", .method = HTTP_GET, .handler = statsHandler, .user_ctx = NULL};
+  httpd_uri_t backupUri = {.uri = "/backup", .method = HTTP_GET, .handler = backupHandler, .user_ctx = NULL};
+  httpd_uri_t restoreUri = {.uri = "/restore", .method = HTTP_POST, .handler = restoreHandler, .user_ctx = NULL};
   httpd_uri_t uploadUri = {.uri = "/upload", .method = HTTP_POST, .handler = uploadHandler, .user_ctx = NULL};
   httpd_uri_t wifiUri = {.uri = "/wifi", .method = HTTP_GET, .handler = setupHandler, .user_ctx = NULL};
   httpd_uri_t sseUri = {.uri = "/sse", .method = HTTP_GET, .handler = sseHandler, .user_ctx = NULL};
@@ -951,6 +1007,8 @@ bool startWebServer() {
     httpd_register_uri_handler(httpServer, &statusUri);
     httpd_register_uri_handler(httpServer, &espInfoUri);
     httpd_register_uri_handler(httpServer, &statsUri);
+    httpd_register_uri_handler(httpServer, &backupUri);
+    httpd_register_uri_handler(httpServer, &restoreUri);
     httpd_register_uri_handler(httpServer, &uploadUri);
     httpd_register_uri_handler(httpServer, &sseUri);
     httpd_register_uri_handler(httpServer, &wifiUri);

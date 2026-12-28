@@ -1051,6 +1051,16 @@
 
       <div id="EspInfo" class="tabcontent">
         <div id="espCards" style="display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))">Carregando…</div>
+        <div class="card" style="margin-top:1rem;max-width:560px">
+          <div class="ota-title">Backup das configurações</div>
+          <p class="stat-note">Ajustes e domínios personalizados. As senhas não vão no arquivo.</p>
+          <div class="btn-row">
+            <button type="button" class="action-btn" id="bkpBaixar">Baixar backup</button>
+            <button type="button" class="action-btn" id="bkpRestaurar">Restaurar</button>
+          </div>
+          <input type="file" id="bkpArquivo" accept=".txt" style="display:none">
+          <p class="stat-note" id="bkpMsg"></p>
+        </div>
       </div>
 
       <div id="OTAUpload" class="tabcontent">
@@ -1380,12 +1390,33 @@
             card('Memória', barra('RAM em uso', d.heapTot - d.heap, d.heapTot) + linha('RAM livre mínima', tam(d.heapMin)) + barra('PSRAM em uso', d.psramTot - d.psram, d.psramTot) + linha('PSRAM livre mínima', tam(d.psramMin))) +
             card('Armazenamento', linha('Flash', tam(d.flash)) + linha('Programa', tam(d.sketch)) + barra('LittleFS em uso', d.fsUsed, d.fsTot)) +
             card('Rede Wi-Fi', linha('Rede', d.ssid || '—') + (d.ssid ? '<div style="display:flex;justify-content:space-between;gap:1rem;padding:.25rem 0"><span>Sinal</span><span style="text-align:right">' + sinalWifi(d.rssi).barras + ' <b>' + sinalWifi(d.rssi).texto + '</b></span></div>' : linha('Sinal', '—')) + linha('Canal', d.canal) + linha('IP', d.ip) + linha('Gateway', d.gw) + linha('MAC', d.mac)) +
-            card('Saúde', linha('Tempo ligado', Math.floor(s / 86400) + 'd ' + Math.floor(s % 86400 / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'min') + linha('Último reinício', d.reset));
+            card('Saúde', linha('Tempo ligado', Math.floor(s / 86400) + 'd ' + Math.floor(s % 86400 / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'min') + linha('Último reinício', d.reset) + linha('Reinícios contados', d.rein[0]) + linha('Por energia ligada', d.rein[1]) + linha('Por brownout', d.rein[2]) + linha('Por falha/watchdog', d.rein[3]) + linha('Por software', d.rein[4]));
         } catch (e) {
           box.textContent = 'Não foi possível ler os dados da placa. Nova tentativa em 5 segundos.';
         }
       }
       setInterval(espInfo, 5000);
+      document.addEventListener('click', async e => {
+        const q = id => document.getElementById(id);
+        if (e.target.id === 'bkpRestaurar') q('bkpArquivo').click();
+        if (e.target.id !== 'bkpBaixar') return;
+        const r = await fetch('/backup', { cache: 'no-store', headers: { 'X-AdBlocker': '1' } });
+        if (!r.ok) { q('bkpMsg').textContent = 'Falha ao gerar o backup.'; return; }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(await r.blob());
+        a.download = 'adblocker-backup.txt';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      });
+      document.addEventListener('change', async e => {
+        if (e.target.id !== 'bkpArquivo' || !e.target.files[0]) return;
+        const msg = document.getElementById('bkpMsg'), arq = e.target.files[0];
+        if (confirm('Restaurar este backup e reiniciar a placa?')) {
+          const r = await fetch('/restore', { method: 'POST', headers: { 'X-AdBlocker': '1' }, body: arq });
+          msg.textContent = r.ok ? 'Restaurado. A placa está reiniciando…' : 'Arquivo recusado.';
+        }
+        e.target.value = '';
+      });
       document.addEventListener('click', e => { if (e.target.name === 'EspInfo') setTimeout(espInfo, 50); });
 
       /*********** OTA Upload tab ***********/

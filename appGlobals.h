@@ -169,6 +169,8 @@ enum DnsResult : uint8_t {
 
 void statsNote(const char* dominio, bool blocked, uint32_t ip); // stats.cpp
 String statsJson();
+void statsInit();
+String statsReinicios();
 bool isDomainBlocked(const char* domainName, bool* pausedHit = nullptr); // Normalizes name (incl. www.) and checks blocklist (thread-safe); pausedHit: listed but pause active
 bool blockingPaused(); // local change: timed pause active
 DnsResult checkBlocklist(const char* domainName, IPAddress& retIP); // Returns BLOCKED (retIP=0.0.0.0) or RESOLVED (not in list)

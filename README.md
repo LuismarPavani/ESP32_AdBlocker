@@ -49,8 +49,11 @@ Bloqueador de anúncios por **DNS** para toda a rede com **ESP32-S3**, no estilo
 - **Mais bloqueados** (contagem aproximada) e **aparelhos que mais consultam**.
 - **Aba ESP Info:** chip, temperatura, RAM, PSRAM, flash, LittleFS, Wi-Fi, tempo ligado e motivo do último reinício.
 - Atualização do firmware pelo navegador (OTA).
+- **Histórico do gráfico salvo na flash** a cada hora e antes de reinícios controlados.
+- **Contador de reinícios** por motivo e **backup/restauração** das configurações (aba ESP Info).
+- Acesso pelo nome na rede: `http://NOME.local` (o *hostName* das configurações).
 
-Os gráficos e rankings ficam na RAM e **zeram quando a placa reinicia**.
+O gráfico é salvo na flash; os rankings **zeram quando a placa reinicia**.
 
 ---
 
@@ -229,10 +232,7 @@ Altere `data/AdBlocker.htm` ou `data/common.js`, rode `python extras/embed_web.p
 
 ## 💡 Ideias futuras
 
-- Contador de reinícios.
-- Acesso por nome (`adblocker.local`).
-- Backup e restauração das configurações.
-- Histórico salvo na flash.
+- Guardar a lista como hash para caber mais domínios.
 
 ---
 

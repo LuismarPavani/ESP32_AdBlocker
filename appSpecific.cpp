@@ -1323,6 +1323,7 @@ bool appSetup() {
   if (!ptrs || storageSize < ONEMEG * 2) {
     snprintf(startupFailure, SF_LEN, STARTUP_FAIL "Insufficient PSRAM - reduce maxDomains from %uk", maxDomains/1000);
     LOG_ERR("%s", startupFailure);
+    statsInit();
     prepDNS(); // still forward DNS (unfiltered) rather than leave the LAN without DNS
     appSetupDone = true;
     return false;
@@ -1332,6 +1333,7 @@ bool appSetup() {
   if (!storage) {
     snprintf(startupFailure, SF_LEN, STARTUP_FAIL "Failed to allocate %s domain storage", fmtStorageSize);
     LOG_ERR("%s", startupFailure);
+    statsInit();
     prepDNS();
     appSetupDone = true;
     return false;
@@ -1346,6 +1348,7 @@ bool appSetup() {
   if (netMode == 0 && !ST_SSID[0]) setLamp(DevStatus::AP_MODE);   // setup-needed state ASAP
   // DNS first. It forwards (unfiltered) from here on; the saved list is restored
   // in ~1 s and the download happens later from doAppPing(), never before DNS is up.
+  statsInit();
   prepDNS();
   bool restored = useSnap && loadSnapshot();
   if (restored) {

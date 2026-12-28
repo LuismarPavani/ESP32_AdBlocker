@@ -49,8 +49,11 @@ Network-wide **DNS** ad blocker on an **ESP32-S3**, similar to Pi-hole, with a *
 - **Top blocked domains** (approximate count) and **top clients**.
 - **ESP Info tab:** chip, temperature, RAM, PSRAM, flash, LittleFS, Wi-Fi, uptime and last reset reason.
 - Firmware updates from the browser (OTA).
+- **Chart history saved to flash** every hour and before controlled restarts.
+- **Restart counter** by reason and settings **backup/restore** (ESP Info tab).
+- Access by name: `http://NAME.local` (the *hostName* setting).
 
-Charts and rankings live in RAM and **reset when the board restarts**.
+The chart is saved to flash; rankings **reset when the board restarts**.
 
 ---
 
@@ -229,10 +232,7 @@ Change `data/AdBlocker.htm` or `data/common.js`, run `python extras/embed_web.py
 
 ## 💡 Future ideas
 
-- Restart counter.
-- Access by name (`adblocker.local`).
-- Settings backup and restore.
-- History saved to flash.
+- Store the blocklist as hashes to fit more domains.
 
 ---
 
