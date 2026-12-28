@@ -1058,7 +1058,7 @@
             <button type="button" class="action-btn" id="bkpBaixar">Baixar backup</button>
             <button type="button" class="action-btn" id="bkpRestaurar">Restaurar</button>
           </div>
-          <input type="file" id="bkpArquivo" accept=".txt" style="display:none">
+          <input type="file" id="bkpArquivo" accept=".json" style="display:none">
           <p class="stat-note" id="bkpMsg"></p>
         </div>
       </div>
@@ -1396,15 +1396,41 @@
         }
       }
       setInterval(espInfo, 5000);
+      // backup em JSON: a placa continua usando o formato em texto
+      async function lerBackupAtual() {
+        const r = await fetch('/backup', { cache: 'no-store', headers: { 'X-AdBlocker': '1' } });
+        if (!r.ok) throw new Error(r.status);
+        const [cfg, dom] = (await r.text()).split('\n#--DOMINIOS--\n');
+        return { cfg: cfg.split('\n').slice(1), dom: (dom || '').split(/\r?\n/).filter(Boolean) };
+      }
+      // linha: nome~valor~grupo~tipo~rotulo; ficam de fora senhas e campos so de leitura
+      const editavel = c => c.length > 3 && c[3] !== 'D' && !c[0].endsWith('_Pass');
+      function paraJson(b) {
+        const config = {};
+        b.cfg.map(l => l.split('~')).filter(editavel).forEach(c => config[c[0]] = c[1]);
+        return JSON.stringify({ versao: 1, config, dominios: b.dom }, null, 2);
+      }
+      function deJson(texto, b) {
+        const j = JSON.parse(texto);
+        if (!j.config || !Array.isArray(j.dominios)) throw new Error('formato');
+        const cfg = b.cfg.map(l => {
+          const c = l.split('~');
+          if (editavel(c) && Object.hasOwn(j.config, c[0])) c[1] = String(j.config[c[0]]).replace(/[~\r\n]/g, '');
+          return c.join('~');
+        });
+        const dom = j.dominios.map(d => String(d).trim()).filter(Boolean).map(d => d + '\r\n').join('');
+        return '#ADBKUP1\n' + cfg.join('\n') + '\n#--DOMINIOS--\n' + dom;
+      }
       document.addEventListener('click', async e => {
         const q = id => document.getElementById(id);
         if (e.target.id === 'bkpRestaurar') q('bkpArquivo').click();
         if (e.target.id !== 'bkpBaixar') return;
-        const r = await fetch('/backup', { cache: 'no-store', headers: { 'X-AdBlocker': '1' } });
-        if (!r.ok) { q('bkpMsg').textContent = 'Falha ao gerar o backup.'; return; }
+        let json;
+        try { json = paraJson(await lerBackupAtual()); }
+        catch (erro) { q('bkpMsg').textContent = 'Falha ao gerar o backup.'; return; }
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(await r.blob());
-        a.download = 'adblocker-backup.txt';
+        a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+        a.download = 'adblocker-backup.json';
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       });
@@ -1412,8 +1438,13 @@
         if (e.target.id !== 'bkpArquivo' || !e.target.files[0]) return;
         const msg = document.getElementById('bkpMsg'), arq = e.target.files[0];
         if (confirm('Restaurar este backup e reiniciar a placa?')) {
-          const r = await fetch('/restore', { method: 'POST', headers: { 'X-AdBlocker': '1' }, body: arq });
-          msg.textContent = r.ok ? 'Restaurado. A placa está reiniciando…' : 'Arquivo recusado.';
+          try {
+            const corpo = deJson(await arq.text(), await lerBackupAtual());
+            const r = await fetch('/restore', { method: 'POST', headers: { 'X-AdBlocker': '1' }, body: corpo });
+            msg.textContent = r.ok ? 'Restaurado. A placa está reiniciando…' : 'Arquivo recusado.';
+          } catch (erro) {
+            msg.textContent = 'Arquivo inválido: confira as vírgulas e aspas do JSON.';
+          }
         }
         e.target.value = '';
       });
